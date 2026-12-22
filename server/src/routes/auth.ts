@@ -1,6 +1,6 @@
 // Connexion Discord (OAuth2), connexion de dev locale et déconnexion.
-import { Router, type Request, type Response } from 'express';
-import { newRelayAttempt, oauthTtlMs, readRelayAttempt, readRelayCookie, redeemRelayTicket, registerRelayAttempt, relayCookie, relayHeaders, sealRelayAttempt } from '../discord-oauth-relay.js';
+import crypto from 'node:crypto';
+import { Router, type Request } from 'express';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { gradeConnexion } from '../grade-connexion.js';
@@ -10,7 +10,7 @@ import { fermerSession, revaliderFluxPlusTard } from './chat.js';
 import { memberRoleId } from '../settings.js';
 
 const DISCORD_API = 'https://discord.com/api/v10';
-const RELAY_COOKIE = '__Host-fbfa-oauth-connexion';
+const REDIRECT_URI = `${config.baseUrl}/auth/discord/callback`;
 const SCOPES = 'identify guilds guilds.members.read';   // guilds : savoir si l'utilisateur est propriétaire du serveur
 
 type DiscordUser = { id: string; username: string; global_name: string | null; avatar: string | null };
@@ -48,19 +48,11 @@ auth.get('/auth/discord', async (req, res) => {
     res.redirect('/espace/profil.html');
     return;
   }
-  const relay = config.discord.relay;
-  res.set(relayHeaders);
-  if (!relay) { res.redirect('/espace/?error=oauth'); return; }
-  try {
-    const attempt = newRelayAttempt('');
-    const params = await registerRelayAttempt(relay, 'connexion', attempt);
-    const url = new URL(`${DISCORD_API}/oauth2/authorize`);
-    url.search = new URLSearchParams({ client_id: config.discord.clientId, response_type: 'code', scope: SCOPES, prompt: 'none', ...params }).toString();
-    res.cookie(RELAY_COOKIE, sealRelayAttempt(relay, 'connexion', attempt), { ...relayCookie, maxAge: oauthTtlMs });
-    res.redirect(url.toString());
-  } catch {
-    res.redirect('/espace/?error=oauth');
-  }
+  const state = crypto.randomBytes(16).toString('hex');
+  req.session.oauthState = state;
+  const url = new URL(`${DISCORD_API}/oauth2/authorize`);
+  url.search = new URLSearchParams({ client_id: config.discord.clientId, redirect_uri: REDIRECT_URI, response_type: 'code', scope: SCOPES, state, prompt: 'none' }).toString();
+  res.redirect(url.toString());
 });
 
 // Comptes encore marqués propriétaires alors qu'un autre l'est devenu : plus de pouvoirs d'office, et leur grade sans
@@ -75,33 +67,19 @@ async function retirerProprietaires(saufDiscordId: string) {
   }
 }
 
-auth.get('/auth/discord/retour',
-  async (req, res) => {
-    res.set(relayHeaders);
-    if (req.method !== 'GET') { res.status(405).end(); return; }
-    const relay = config.discord.relay;
-    const raw = readRelayCookie(req.headers.cookie, RELAY_COOKIE);
-    if (raw) res.clearCookie(RELAY_COOKIE, relayCookie);
-    const attempt = relay && readRelayAttempt(relay, 'connexion', raw);
-    if (!relay || !attempt) { res.redirect('/espace/?error=oauth'); return; }
-    try {
-      const result = await redeemRelayTicket(relay, 'connexion', attempt, req.query.ticket);
-      if (!result || !('code' in result)) { res.redirect('/espace/?error=oauth'); return; }
-      await terminerConnexion(req, res, result.code, result.redirectUri, result.verifier);
-    } catch {
-      res.redirect('/espace/?error=oauth');
-    }
-  },
-);
-
-async function terminerConnexion(req: Request, res: Response, code: string, redirectUri: string, verifier: string) {
+auth.get('/auth/discord/callback', async (req, res) => {
   try {
+    const { code, state, error } = req.query;
+    // state obligatoire : sans connexion lancée depuis ce navigateur (rien en session), un retour forgé est refusé
+    if (error || typeof code !== 'string' || typeof state !== 'string' || !state || state !== req.session.oauthState) { res.redirect('/espace/?error=oauth'); return; }
+    delete req.session.oauthState;
+
     // 1. code → jeton (10 s au plus par appel : un Discord qui ne répond pas ne laisse pas la connexion pendue)
     const delai = () => AbortSignal.timeout(10000);
     const tokenRes = await fetch(`${DISCORD_API}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: config.discord.clientId, client_secret: config.discord.clientSecret, grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier }),
+      body: new URLSearchParams({ client_id: config.discord.clientId, client_secret: config.discord.clientSecret, grant_type: 'authorization_code', code, redirect_uri: REDIRECT_URI }),
       signal: delai(),
     });
     if (!tokenRes.ok) { res.redirect('/espace/?error=token'); return; }
@@ -153,7 +131,7 @@ async function terminerConnexion(req: Request, res: Response, code: string, redi
     console.error(e);
     res.redirect('/espace/?error=server');
   }
-}
+});
 
 auth.post('/auth/logout', (req, res) => {
   // les autres onglets de la session (chat) se ferment, et ce que le site gardait pour le bot est oublié
