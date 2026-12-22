@@ -27,7 +27,7 @@ Pages : **validé** — Mon profil ; **membre** — Classement, Chat, Taxes, Arm
 | Méthode et adresse | Accès | Rôle |
 |---|---|---|
 | `GET /auth/discord` | public | Démarre la connexion Discord (en dev avec `DEV_LOGIN=1` : connexion directe au compte « Dev local ») |
-| `GET /auth/discord/callback` | public | Retour de Discord : vérifie l'appartenance au serveur, crée ou met à jour le compte |
+| `GET /auth/discord/retour` | public | Retour du relais avec un ticket : vérifie l'appartenance au serveur, crée ou met à jour le compte |
 | `POST /auth/logout` | public | Ferme la session |
 | `GET /api/me` / `PATCH /api/me` | connecté / validé | Mon compte (droits, statut) / modifier nom RP, téléphone RP, bio |
 | `DELETE /api/me` | connecté | Supprimer son propre compte, validé ou non : profil et messages, puis fin de session |
