@@ -11,7 +11,7 @@ Les commandes ci-dessous visent un VPS Debian / Ubuntu, avec un utilisateur qui 
 
 ### 1. Avant de commencer
 - **Domaine** : un enregistrement DNS `A` (et `AAAA` si le VPS a une IPv6) du domaine vers l'IP du VPS. Vérifier avec `dig +short <domaine>` : certbot échoue tant que le domaine ne pointe pas sur la machine.
-- **Application Discord** : créée et configurée (voir [Application Discord](#application-discord)), avec la redirection `https://<domaine>/auth/discord/callback`.
+- **Application Discord** : créée et configurée (voir [Application Discord](#application-discord)), avec la redirection `https://auth.fbfa.fr/discord/connexion/callback`.
 - **Bot Discord** (facultatif) : l'URL publique HTTPS de son API, et un bot **à jour** (rôle membre et route `/api/roles`, voir [Bot Discord](#bot-discord)).
 
 ### 2. Préparer le VPS (une seule fois par machine)
@@ -98,6 +98,8 @@ Une sauvegarde contient tout le chat et les identifiants Discord des membres : l
 - Le `.env` contient les secrets (base, Discord) : il doit rester lisible par vous seul (`chmod 600 .env`, fait à l'installation ; `ls -l .env` doit afficher `-rw-------`).
 
 ### Bot Discord
+
+- **Jeton de bot du site** (`DISCORD_BOT_TOKEN`, facultatif mais recommandé) : dans l'application Discord du site, onglet Bot → Reset Token, puis inviter ce bot sur le serveur (OAuth2 → URL Generator, scope `bot`, aucune permission). Les rôles de chacun (grade, rôle membre) sont alors relus toutes les 10 minutes : un rôle retiré sur Discord compte aussitôt et un membre parti du serveur est déconnecté. Sans lui, seulement à la connexion suivante (7 jours au plus, durée d'une session). Ce n'est pas le bot géré à part (`BOT_API_URL`).
 Géré à part ([roxwood-network-famille](https://github.com/poulpizar01/roxwood-network-famille)). Détail de la liaison, des rubriques lues, du cache et des limites : [docs/api.md](../docs/api.md#api-du-bot-discord-relayée). L'espace membre lit ses données via son **API REST, en lecture seule** : rien n'est écrit dans le bot ni stocké côté site.
 - `.env` : `BOT_API_URL` = URL publique de l'API du bot (vide = pages liées au bot désactivées). Le bot limite chaque serveur Discord à 300 requêtes par quart d'heure ; le site s'arrête à `BOT_BUDGET` (240 par défaut, la marge couvre les appels simultanés) et se recale sur le compteur du bot, y compris après un redémarrage.
 - Discord : un admin du serveur déclare le site comme site externe du bot : `/config site-externe set url:https://<domaine>/espace/bot-callback.html`.
@@ -110,7 +112,8 @@ Géré à part ([roxwood-network-famille](https://github.com/poulpizar01/roxwood
 Une par site.
 1. https://discord.com/developers/applications → New Application (nom du site)
 2. OAuth2 → Client ID / Client Secret → `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` dans `.env`
-3. OAuth2 → Redirects → ajouter `https://<domaine>/auth/discord/callback`
+3. OAuth2 → Redirects → ajouter `https://auth.fbfa.fr/discord/connexion/callback`
+4. Déclarer le site et ses routes `/retour` dans [fbfa-auth](https://github.com/poulpizar01/fbfa-auth), puis renseigner `DISCORD_OAUTH_RELAY_URL`, `DISCORD_OAUTH_RELAY_SITE` et `DISCORD_OAUTH_RELAY_SECRET`.
 4. `DISCORD_GUILD_ID` = ID du serveur (mode développeur → clic droit sur le serveur → Copier l'identifiant). Seuls ses membres peuvent entrer.
 5. Le **propriétaire du serveur Discord** est propriétaire du site : validé d'office, tous les droits quel que soit son grade (vérifié à chaque connexion). C'est lui qui crée les premiers grades.
 6. Grades et rôle membre : ils se règlent dans l'espace membre → Gestion → Hiérarchie (nom, ordre, couleur, droits, grade par défaut, rôle Discord lié). Les rôles Discord se choisissent par leur nom quand le compte est relié au bot ; sinon, coller leur identifiant. Rôles et grades sont relus à chaque connexion (au plus tard 7 jours, durée d'une session).
