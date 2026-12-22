@@ -1,6 +1,7 @@
 // Configuration lue dans l'environnement (.env en prod, compose.override.yaml en dev).
 // Une valeur vide (« NOM= », comme dans .env.example) compte comme absente : le serveur s'arrête ici avec un message
 // clair, plutôt que de démarrer et d'échouer à la première requête.
+import { relayConfig } from './discord-oauth-relay.js';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,7 +49,10 @@ export const config = {
   discord: {
     clientId: required('DISCORD_CLIENT_ID'),
     clientSecret: required('DISCORD_CLIENT_SECRET'),
+    relay: relayConfig(env, baseUrl),
     guildId: required('DISCORD_GUILD_ID'),
+    // jeton d'un bot présent sur le serveur (aucune permission) : rôles relus toutes les 10 minutes ; vide = à la connexion seulement
+    botToken: (env.DISCORD_BOT_TOKEN || '').trim(),
   },
   root,
   // API REST du bot Discord (géré à part) ; vide = pages liées au bot désactivées
