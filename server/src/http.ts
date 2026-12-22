@@ -7,6 +7,7 @@ import { canAdmin, canManage, canMember } from './ranks.js';
 declare module 'express-session' {
   interface SessionData {
     memberId: number;
+    oauthState: string;
     botToken: string;    // jeton personnel de l'API du bot (connexion via le bot)
     botReturn: string;   // page de l'espace membre où revenir après cette connexion
   }
